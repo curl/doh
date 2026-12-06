@@ -394,9 +394,14 @@ static DOHcode store_cname(unsigned char *doh,
                            unsigned int index,
                            struct dnsentry *d)
 {
-  struct cnamestore *c = &d->cname[d->numcname++];
+  struct cnamestore *c;
   unsigned int loop = 128; /* a valid DNS name can never loop this much */
   unsigned char length;
+
+  if(d->numcname >= MAX_ADDR)
+    return DOH_OK;
+
+  c = &d->cname[d->numcname++];
   do {
     if(index >= dohlen)
       return DOH_DNS_OUT_OF_RANGE;

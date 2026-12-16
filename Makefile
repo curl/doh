@@ -9,6 +9,9 @@ MANDIR ?= /usr/share/man
 
 $(TARGET): $(OBJS)
 
+test: $(TARGET)
+	python3 test_proxy.py
+
 install:
 	install -d $(DESTDIR)$(BINDIR)
 	install -m 0755 $(TARGET) $(DESTDIR)$(BINDIR)

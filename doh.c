@@ -674,7 +674,7 @@ struct dnsprobe {
 static int initprobe(int dnstype, char *host, const char *url, CURLM *multi,
                      int trace_enabled, struct curl_slist *headers,
                      bool insecure_mode, enum iptrans transport,
-                     struct curl_slist *resolve)
+                     struct curl_slist *resolve, const char *proxy)
 {
   CURL *curl;
   struct dnsprobe *p = calloc((size_t)1, sizeof *p);
@@ -721,6 +721,8 @@ static int initprobe(int dnstype, char *host, const char *url, CURLM *multi,
       curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V6);
     if(resolve != NULL)
       curl_easy_setopt(curl, CURLOPT_RESOLVE, resolve);
+    if(proxy != NULL)
+      curl_easy_setopt(curl, CURLOPT_PROXY, proxy);
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_cb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)&p->serverdoh);
@@ -763,6 +765,7 @@ static void help(const char *msg)
   fprintf(stderr, "Usage: doh [options] <host> [URL]\n"
         "  -h  this help\n"
         "  -k  insecure mode - don't validate TLS certificate\n"
+        "  -p PROXY  use the specified proxy\n"
         "  -tTYPE (e.g., TXT, CNAME, A, AAAA)\n"
         "      (to specify record type)\n"
         "  -T  test mode\n"
@@ -794,7 +797,8 @@ int main(int argc, char **argv)
   int rc;
   const char *urls[MAX_URLS];
   int i, n_urls = 0;
-  char *host;
+  char *host = NULL;
+  const char *proxy = NULL;
   CURLM *multi;
   int still_running;
   int repeats = 0;
@@ -805,7 +809,17 @@ int main(int argc, char **argv)
   int query_type = 0; /* 0 default value outputs A, AAAA, CNAME */
   bool insecure_mode = false;
 
-  for(argc--, argv++; argc > 0 && argv[0][0] == '-'; argc--, argv++) {
+  for(argc--, argv++; argc > 0; argc--, argv++) {
+    if(argv[0][0] != '-') {
+      if(!host)
+        host = *argv;
+      else {
+        if(n_urls == MAX_URLS)
+          help("too many URLs");
+        urls[n_urls++] = *argv;
+      }
+      continue;
+    }
     switch(argv[0][1]) {
     case 'v': /* verbose */
       trace_enabled = 1;
@@ -831,6 +845,16 @@ int main(int argc, char **argv)
     case 'k': /* insecure */
       insecure_mode = true;
       break;
+    case 'p':
+      if(argv[0][2])
+        proxy = &argv[0][2];
+      else if(argc > 1) {
+        argc--;
+        proxy = *++argv;
+      }
+      else
+        help("proxy not specified");
+      break;
     case '4':
       transport = v4;
       break;
@@ -848,14 +872,8 @@ int main(int argc, char **argv)
       break;
     }
   }
-  if(argc < 1)
+  if(!host)
     help("no lookup name specified");
-  argc--; host = *argv++;
-  while(argc > 0) {
-    if(n_urls == MAX_URLS)
-      help("too many URLs");
-    argc--; urls[n_urls++] = *argv++;
-  }
   if(n_urls == 0)
     urls[n_urls++] = default_url;
   if(n_urls > 1 && !test_mode)
@@ -878,7 +896,7 @@ int main(int argc, char **argv)
     if(query_type == 0 || query_type == DNS_TYPE_A) {
       rc = initprobe(DNS_TYPE_A, host, urls[i], multi,
                      trace_enabled, headers, insecure_mode,
-                     transport, resolve);
+                     transport, resolve, proxy);
       if(rc != 0) {
         fprintf(stderr, "initprobe() failed (DNS_TYPE_A)\n");
         exit(1);
@@ -887,7 +905,7 @@ int main(int argc, char **argv)
     if(query_type == 0 || query_type == DNS_TYPE_AAAA) {
       rc = initprobe(DNS_TYPE_AAAA, host, urls[i], multi,
                      trace_enabled, headers, insecure_mode,
-                     transport, resolve);
+                     transport, resolve, proxy);
       if(rc != 0) {
         fprintf(stderr, "initprobe() failed (DNS_TYPE_AAAA)\n");
         exit(1);
@@ -896,7 +914,7 @@ int main(int argc, char **argv)
     if(query_type == DNS_TYPE_TXT) {
       rc = initprobe(DNS_TYPE_TXT, host, urls[i], multi,
                      trace_enabled, headers, insecure_mode,
-                     transport, resolve);
+                     transport, resolve, proxy);
       if(rc != 0) {
         fprintf(stderr, "initprobe() failed (DNS_TYPE_TXT)\n");
         exit(1);
@@ -905,7 +923,7 @@ int main(int argc, char **argv)
     if(query_type == DNS_TYPE_CNAME) {
       rc = initprobe(DNS_TYPE_CNAME, host, urls[i], multi,
                      trace_enabled, headers, insecure_mode,
-                     transport, resolve);
+                     transport, resolve, proxy);
       if(rc != 0) {
         fprintf(stderr, "initprobe() failed (DNS_TYPE_CNAME)\n");
         exit(1);
